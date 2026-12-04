@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Omadisk
+Name[it]=Omadisk
+GenericName=Disk Utility
+GenericName[it]=Utilità dischi
+Comment=Inspect drives, partitions, filesystems, and SMART health
+Comment[it]=Controlla dischi, partizioni, filesystem e stato SMART
+Exec=omadisk %f
+Icon=omadisk
+Terminal=false
+Categories=System;Filesystem;Utility;
+StartupWMClass=omadisk

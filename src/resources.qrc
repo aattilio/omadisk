@@ -1,0 +1,8 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="omadisk.svg">../share/omadisk.svg</file>
+        <file alias="i18n/en.json">i18n/en.json</file>
+        <file alias="i18n/it.json">i18n/it.json</file>
+    </qresource>
+</RCC>

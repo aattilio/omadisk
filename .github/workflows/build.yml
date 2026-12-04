@@ -1,0 +1,23 @@
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build on Arch Linux
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install build tools
+        run: pacman -Syu --noconfirm --needed git base-devel cmake dbus qt6-base qt6-declarative qt6-wayland
+
+      - uses: actions/checkout@v4
+
+      - name: Build Omadisk
+        run: ./apps/omadisk/bin/build
