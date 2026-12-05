@@ -241,12 +241,12 @@ ApplicationWindow {
                             spacing: 8
                             Button {
                                 text: qsTr("Create partition table…")
-                                enabled: !backend.demoMode && !backend.selectedDrive.system && backend.selectedDrive.canPartition && !backend.busy
+                                enabled: !backend.demoMode && backend.systemProtectionAvailable && !backend.selectedDrive.system && backend.selectedDrive.canPartition && !backend.busy
                                 onClicked: window.pendingAction = "partition-table"
                             }
                             Button {
                                 text: qsTr("Create partition…")
-                                enabled: !backend.demoMode && !backend.selectedDrive.system && backend.selectedDrive.canPartition && backend.selectedDrive.partitionTable && !backend.busy
+                                enabled: !backend.demoMode && backend.systemProtectionAvailable && !backend.selectedDrive.system && backend.selectedDrive.canPartition && backend.selectedDrive.partitionTable && !backend.busy
                                 onClicked: partitionDialog.open()
                             }
                         }
@@ -323,7 +323,7 @@ ApplicationWindow {
                                         Button {
                                             Layout.fillWidth: true
                                             text: qsTr("Format…")
-                                            enabled: !backend.demoMode && !backend.selectedDrive.system && partitionCard.modelData.mountPoints.length === 0 && !backend.busy
+                                            enabled: !backend.demoMode && backend.systemProtectionAvailable && !backend.selectedDrive.system && partitionCard.modelData.mountPoints.length === 0 && !backend.busy
                                             onClicked: {
                                                 window.formattingPath = partitionCard.modelData.objectPath
                                                 window.formattingDevice = partitionCard.modelData.device
@@ -450,12 +450,12 @@ ApplicationWindow {
     Shortcut { sequence: "R"; onActivated: backend.refresh() }
     Shortcut {
         sequence: "Ctrl+N"
-        enabled: !backend.demoMode && !backend.selectedDrive.system && backend.selectedDrive.canPartition && backend.selectedDrive.partitionTable
+        enabled: !backend.demoMode && backend.systemProtectionAvailable && !backend.selectedDrive.system && backend.selectedDrive.canPartition && backend.selectedDrive.partitionTable
         onActivated: partitionDialog.open()
     }
     Shortcut {
         sequence: "Ctrl+Shift+N"
-        enabled: !backend.demoMode && !backend.selectedDrive.system && backend.selectedDrive.canPartition
+        enabled: !backend.demoMode && backend.systemProtectionAvailable && !backend.selectedDrive.system && backend.selectedDrive.canPartition
         onActivated: window.pendingAction = "partition-table"
     }
     Shortcut { sequence: "Ctrl+Q"; onActivated: Qt.quit() }

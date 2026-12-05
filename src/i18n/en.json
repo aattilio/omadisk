@@ -5,6 +5,7 @@
   "Bad sectors: %1": "Bad sectors: %1",
   "Connect a drive or check that UDisks is running.": "Connect a drive or check that UDisks is running.",
   "Could not read drives: %1": "Could not read drives: %1",
+  "Cannot verify the system drive; disk changes are disabled": "Cannot verify the system drive; disk changes are disabled",
   "Create a partition": "Create a partition",
   "Create partition…": "Create partition…",
   "Create partition table…": "Create partition table…",
