@@ -62,8 +62,10 @@ std::optional<QSet<QString>> rootDeviceTopology() {
         return std::nullopt;
 
     QString rootDevice;
-    while (!mountInfo.atEnd()) {
-        const auto fields = QString::fromUtf8(mountInfo.readLine()).simplified().split(QLatin1Char(' '));
+    while (true) {
+        const auto line = mountInfo.readLine();
+        if (line.isEmpty()) break;
+        const auto fields = QString::fromUtf8(line).simplified().split(QLatin1Char(' '));
         if (fields.size() > 4 && fields.at(4) == QStringLiteral("/")) {
             rootDevice = fields.at(2);
             break;
