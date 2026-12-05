@@ -62,7 +62,7 @@ ApplicationWindow {
             spacing: 0
 
             Rectangle {
-                Layout.preferredWidth: 310
+                Layout.preferredWidth: Math.min(310, Math.max(220, window.width * 0.27))
                 Layout.fillHeight: true
                 color: theme.darkBackground
 
@@ -72,9 +72,11 @@ ApplicationWindow {
                     spacing: 12
 
                     Label {
+                        Layout.fillWidth: true
                         text: qsTr("Storage devices")
                         font.pixelSize: 18 * theme.textScale
                         font.bold: true
+                        wrapMode: Text.Wrap
                     }
 
                     ListView {
@@ -145,10 +147,10 @@ ApplicationWindow {
                 visible: backend.selectedDrive.objectPath !== undefined
 
                 ColumnLayout {
-                    width: Math.max(detailsScroll.availableWidth, 540)
+                    width: detailsScroll.availableWidth
                     spacing: 16
 
-                    RowLayout {
+                    ColumnLayout {
                         Layout.fillWidth: true
                         Label {
                             Layout.fillWidth: true
@@ -158,8 +160,10 @@ ApplicationWindow {
                             elide: Text.ElideRight
                         }
                         Label {
+                            Layout.fillWidth: true
                             text: backend.selectedDrive.system ? qsTr("Protected system drive") : qsTr("Data drive")
                             color: backend.selectedDrive.system ? theme.yellow : theme.green
+                            wrapMode: Text.Wrap
                         }
                     }
 
@@ -183,31 +187,28 @@ ApplicationWindow {
                             anchors.fill: parent
                             anchors.margins: 14
                             spacing: 10
-                            RowLayout {
+                            Flow {
                                 Layout.fillWidth: true
+                                spacing: 8
                                 Label { text: qsTr("Drive health"); font.bold: true; font.pixelSize: 18 * theme.textScale }
-                                Item { Layout.fillWidth: true }
                                 ToolButton {
                                     text: qsTr("Update SMART")
                                     enabled: !backend.demoMode && backend.selectedDrive.smartSupported && !backend.busy
                                     onClicked: backend.refreshSmart()
-                                }
-                            }
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: !backend.selectedDrive.smartSupported ? qsTr("SMART unavailable") :
-                                          backend.selectedDrive.smartUpdated === 0 ? qsTr("SMART data has not been read") :
-                                          backend.selectedDrive.smartFailing ? qsTr("SMART reports a failing drive") : qsTr("SMART status is healthy")
-                                    color: backend.selectedDrive.smartFailing ? theme.red : theme.foreground
-                                    wrapMode: Text.Wrap
                                 }
                                 Button {
                                     text: qsTr("Short self-test")
                                     enabled: !backend.demoMode && backend.selectedDrive.smartSupported && !backend.busy
                                     onClicked: window.pendingAction = "smart-test"
                                 }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: !backend.selectedDrive.smartSupported ? qsTr("SMART unavailable") :
+                                      backend.selectedDrive.smartUpdated === 0 ? qsTr("SMART data has not been read") :
+                                      backend.selectedDrive.smartFailing ? qsTr("SMART reports a failing drive") : qsTr("SMART status is healthy")
+                                color: backend.selectedDrive.smartFailing ? theme.red : theme.foreground
+                                wrapMode: Text.Wrap
                             }
                             Flow {
                                 Layout.fillWidth: true
@@ -232,18 +233,22 @@ ApplicationWindow {
                         }
                     }
 
-                    RowLayout {
+                    ColumnLayout {
                         Layout.fillWidth: true
                         Label { Layout.fillWidth: true; text: qsTr("Partitions"); font.bold: true; font.pixelSize: 20 * theme.textScale }
-                        Button {
-                            text: qsTr("Create partition table…")
-                            enabled: !backend.demoMode && !backend.selectedDrive.system && backend.selectedDrive.canPartition && !backend.busy
-                            onClicked: window.pendingAction = "partition-table"
-                        }
-                        Button {
-                            text: qsTr("Create partition…")
-                            enabled: !backend.demoMode && !backend.selectedDrive.system && backend.selectedDrive.canPartition && backend.selectedDrive.partitionTable && !backend.busy
-                            onClicked: partitionDialog.open()
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Button {
+                                text: qsTr("Create partition table…")
+                                enabled: !backend.demoMode && !backend.selectedDrive.system && backend.selectedDrive.canPartition && !backend.busy
+                                onClicked: window.pendingAction = "partition-table"
+                            }
+                            Button {
+                                text: qsTr("Create partition…")
+                                enabled: !backend.demoMode && !backend.selectedDrive.system && backend.selectedDrive.canPartition && backend.selectedDrive.partitionTable && !backend.busy
+                                onClicked: partitionDialog.open()
+                            }
                         }
                     }
 
@@ -272,7 +277,7 @@ ApplicationWindow {
                                 id: partitionCard
                                 required property var modelData
                                 width: partitionList.width
-                                height: 112
+                                height: 136
                                 color: theme.darkBackground
                                 radius: Math.max(0, theme.radius - 3)
 
@@ -305,22 +310,26 @@ ApplicationWindow {
                                         }
                                     }
 
-                                    Button {
-                                        text: partitionCard.modelData.mountPoints.length ? qsTr("Unmount") : qsTr("Mount")
-                                        visible: partitionCard.modelData.mountable
-                                        enabled: !backend.demoMode && !backend.busy
-                                        onClicked: partitionCard.modelData.mountPoints.length ?
-                                                       backend.unmountPartition(partitionCard.modelData.objectPath) :
-                                                       backend.mountPartition(partitionCard.modelData.objectPath)
-                                    }
-                                    Button {
-                                        text: qsTr("Format…")
-                                        enabled: !backend.demoMode && !backend.selectedDrive.system && partitionCard.modelData.mountPoints.length === 0 && !backend.busy
-                                        onClicked: {
-                                            window.formattingPath = partitionCard.modelData.objectPath
-                                            window.formattingDevice = partitionCard.modelData.device
-                                            window.formattingLabel = partitionCard.modelData.label
-                                            formatDialog.open()
+                                    ColumnLayout {
+                                        Button {
+                                            Layout.fillWidth: true
+                                            text: partitionCard.modelData.mountPoints.length ? qsTr("Unmount") : qsTr("Mount")
+                                            visible: partitionCard.modelData.mountable
+                                            enabled: !backend.demoMode && !backend.busy
+                                            onClicked: partitionCard.modelData.mountPoints.length ?
+                                                           backend.unmountPartition(partitionCard.modelData.objectPath) :
+                                                           backend.mountPartition(partitionCard.modelData.objectPath)
+                                        }
+                                        Button {
+                                            Layout.fillWidth: true
+                                            text: qsTr("Format…")
+                                            enabled: !backend.demoMode && !backend.selectedDrive.system && partitionCard.modelData.mountPoints.length === 0 && !backend.busy
+                                            onClicked: {
+                                                window.formattingPath = partitionCard.modelData.objectPath
+                                                window.formattingDevice = partitionCard.modelData.device
+                                                window.formattingLabel = partitionCard.modelData.label
+                                                formatDialog.open()
+                                            }
                                         }
                                     }
                                 }
