@@ -466,6 +466,12 @@ QString Backend::deviceName(const QVariant &value) {
 
 QStringList Backend::mountPoints(const QVariant &value) {
     QStringList result;
+    if (value.metaType().id() == QMetaType::fromType<QDBusArgument>().id()) {
+        const auto paths = qdbus_cast<QList<QByteArray>>(value.value<QDBusArgument>());
+        for (const auto &item : paths)
+            result.append(bytesString(item));
+        return result;
+    }
     const auto list = value.toList();
     for (const auto &item : list) {
         if (item.metaType().id() == QMetaType::fromType<QByteArray>().id())
