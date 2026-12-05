@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QSet>
+#include <QStorageInfo>
 #include <QStringList>
 #include <QDBusArgument>
 #include <QDBusConnection>
@@ -17,6 +18,7 @@
 #include <cmath>
 #include <optional>
 #include <sys/sysmacros.h>
+#include <sys/stat.h>
 
 namespace {
 constexpr auto service = "org.freedesktop.UDisks2";
@@ -88,7 +90,21 @@ std::optional<QSet<QString>> rootDeviceTopology() {
         if (!majorOk || !minorOk)
             return std::nullopt;
 
-        const QString sysBlock = QStringLiteral("/sys/dev/block/") + device;
+        QString sysBlock = QStringLiteral("/sys/dev/block/") + device;
+        if (!QFileInfo(sysBlock).exists()) {
+            const QByteArray rootSource = QStorageInfo(QStringLiteral("/")).device();
+            struct stat sourceInfo {};
+            if (rootSource.isEmpty() || ::stat(rootSource.constData(), &sourceInfo) < 0 ||
+                !S_ISBLK(sourceInfo.st_mode))
+                return std::nullopt;
+            const QString sourceDevice = QStringLiteral("%1:%2")
+                .arg(static_cast<qulonglong>(major(sourceInfo.st_rdev)))
+                .arg(static_cast<qulonglong>(minor(sourceInfo.st_rdev)));
+            sysBlock = QStringLiteral("/sys/dev/block/") + sourceDevice;
+            if (!QFileInfo(sysBlock).exists())
+                return std::nullopt;
+            devices.insert(sourceDevice);
+        }
         if (!QFileInfo(sysBlock).exists())
             return std::nullopt;
         devices.insert(device);
