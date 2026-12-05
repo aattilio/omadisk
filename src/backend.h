@@ -19,6 +19,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool demoMode READ demoMode CONSTANT)
+    Q_PROPERTY(bool systemProtectionAvailable READ systemProtectionAvailable NOTIFY drivesChanged)
 
 public:
     explicit Backend(QObject *parent = nullptr);
@@ -30,6 +31,7 @@ public:
     QString status() const { return m_status; }
     bool busy() const { return m_busy; }
     bool demoMode() const { return m_demoMode; }
+    bool systemProtectionAvailable() const { return m_systemProtectionAvailable; }
 
     void setSelectedPath(const QString &path);
 
@@ -72,5 +74,6 @@ private:
     QString m_status;
     bool m_busy = false;
     bool m_demoMode = false;
+    bool m_systemProtectionAvailable = false;
     quint64 m_refreshGeneration = 0;
 };

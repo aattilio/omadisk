@@ -1,5 +1,10 @@
 #include "backend.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QSet>
+#include <QStringList>
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusInterface>
@@ -10,6 +15,8 @@
 #include <QVariantList>
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <sys/sysmacros.h>
 
 namespace {
 constexpr auto service = "org.freedesktop.UDisks2";
@@ -47,6 +54,84 @@ QString pathString(const QVariant &value) {
 QString bytesString(const QByteArray &bytes) {
     return QString::fromLocal8Bit(bytes.constData(), int(bytes.indexOf('\0') < 0 ? bytes.size() : bytes.indexOf('\0')));
 }
+std::optional<QSet<QString>> rootDeviceTopology() {
+    QFile mountInfo(QStringLiteral("/proc/self/mountinfo"));
+    if (!mountInfo.open(QIODevice::ReadOnly | QIODevice::Text))
+        return std::nullopt;
+
+    QString rootDevice;
+    while (!mountInfo.atEnd()) {
+        const auto fields = QString::fromUtf8(mountInfo.readLine()).simplified().split(QLatin1Char(' '));
+        if (fields.size() > 4 && fields.at(4) == QStringLiteral("/")) {
+            rootDevice = fields.at(2);
+            break;
+        }
+    }
+    if (rootDevice.isEmpty())
+        return std::nullopt;
+
+    QSet<QString> devices;
+    QStringList pending{rootDevice};
+    while (!pending.isEmpty()) {
+        const QString device = pending.takeLast();
+        if (devices.contains(device))
+            continue;
+        const auto parts = device.split(QLatin1Char(':'));
+        if (parts.size() != 2)
+            return std::nullopt;
+        bool majorOk = false;
+        bool minorOk = false;
+        const auto majorNumber = parts.at(0).toUInt(&majorOk);
+        const auto minorNumber = parts.at(1).toUInt(&minorOk);
+        Q_UNUSED(majorNumber);
+        Q_UNUSED(minorNumber);
+        if (!majorOk || !minorOk)
+            return std::nullopt;
+
+        const QString sysBlock = QStringLiteral("/sys/dev/block/") + device;
+        if (!QFileInfo(sysBlock).exists())
+            return std::nullopt;
+        devices.insert(device);
+
+        const QString slavesPath = sysBlock + QStringLiteral("/slaves");
+        if (!QFileInfo(slavesPath).exists())
+            continue;
+        QDir slaves(slavesPath);
+        if (!slaves.isReadable())
+            return std::nullopt;
+        for (const auto &name : slaves.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+            QFile slaveDevice(QStringLiteral("/sys/class/block/") + name + QStringLiteral("/dev"));
+            if (!slaveDevice.open(QIODevice::ReadOnly | QIODevice::Text))
+                return std::nullopt;
+            const QString slave = QString::fromUtf8(slaveDevice.readLine()).trimmed();
+            const auto slaveParts = slave.split(QLatin1Char(':'));
+            if (slaveParts.size() != 2)
+                return std::nullopt;
+            bool slaveMajorOk = false;
+            bool slaveMinorOk = false;
+            const auto slaveMajorNumber = slaveParts.at(0).toUInt(&slaveMajorOk);
+            const auto slaveMinorNumber = slaveParts.at(1).toUInt(&slaveMinorOk);
+            Q_UNUSED(slaveMajorNumber);
+            Q_UNUSED(slaveMinorNumber);
+            if (!slaveMajorOk || !slaveMinorOk)
+                return std::nullopt;
+            pending.append(slave);
+        }
+    }
+    return devices;
+}
+
+QString deviceNumberKey(const QVariant &value) {
+    bool ok = false;
+    const auto number = value.toULongLong(&ok);
+    if (!ok || number == 0)
+        return {};
+    const auto device = static_cast<dev_t>(number);
+    return QStringLiteral("%1:%2")
+        .arg(static_cast<qulonglong>(major(device)))
+        .arg(static_cast<qulonglong>(minor(device)));
+}
+
 } // namespace
 
 Backend::Backend(QObject *parent) : QObject(parent) {
@@ -117,6 +202,8 @@ QVariantList Backend::partitions() const {
 void Backend::refresh() {
     if (m_demoMode)
         return;
+    m_systemProtectionAvailable = false;
+    emit drivesChanged();
     const quint64 generation = ++m_refreshGeneration;
     auto *interface = new QDBusInterface(service, rootPath, objectManager, QDBusConnection::systemBus(), this);
     auto *watcher = new QDBusPendingCallWatcher(interface->asyncCall("GetManagedObjects"), this);
@@ -137,11 +224,16 @@ void Backend::finishRefresh(QDBusPendingCallWatcher *watcher) {
         return;
     }
     updateFromObjects(reply.value());
-    setStatus(m_drives.isEmpty() ? tr("No drives found") : tr("Drives up to date"));
+    setStatus(m_drives.isEmpty() ? tr("No drives found") :
+              m_systemProtectionAvailable ? tr("Drives up to date") :
+                                             tr("Cannot verify the system drive; disk changes are disabled"));
 }
 
 void Backend::updateFromObjects(const UDisksObjects &objects) {
     QMap<QString, QVariantMap> driveDetails;
+    const auto systemDevices = rootDeviceTopology();
+    bool mappedSystemRoot = false;
+    QSet<QString> rootBtrfsIds;
     for (auto it = objects.cbegin(); it != objects.cend(); ++it) {
         const auto drive = it.value().value(QString::fromLatin1(driveInterface));
         if (drive.isEmpty())
@@ -187,10 +279,19 @@ void Backend::updateFromObjects(const UDisksObjects &objects) {
         const auto block = unwrappedMap(it.value().value(QString::fromLatin1(blockInterface)));
         if (block.isEmpty())
             continue;
+        const QString blockDeviceNumber = deviceNumberKey(block.value("DeviceNumber"));
+        const bool isSystemBackingDevice = systemDevices && systemDevices->contains(blockDeviceNumber);
+        if (isSystemBackingDevice && block.value("IdType").toString() == QStringLiteral("btrfs")
+            && !block.value("IdUUID").toString().isEmpty())
+            rootBtrfsIds.insert(block.value("IdUUID").toString());
         const auto drivePath = pathString(block.value("Drive"));
         if (!driveDetails.contains(drivePath))
             continue;
         auto &drive = driveDetails[drivePath];
+        if (isSystemBackingDevice) {
+            drive.insert("system", true);
+            mappedSystemRoot = true;
+        }
         if (it.value().contains(QString::fromLatin1(tableInterface)))
             drive.insert("partitionTable", true);
         if (!it.value().contains(QString::fromLatin1(partitionInterface))) {
@@ -207,6 +308,18 @@ void Backend::updateFromObjects(const UDisksObjects &objects) {
         drive.insert("system", true);
     }
 
+    for (auto it = objects.cbegin(); it != objects.cend(); ++it) {
+        const auto block = unwrappedMap(it.value().value(QString::fromLatin1(blockInterface)));
+        if (block.isEmpty() || block.value("IdType").toString() != QStringLiteral("btrfs")
+            || !rootBtrfsIds.contains(block.value("IdUUID").toString()))
+            continue;
+        const auto drivePath = pathString(block.value("Drive"));
+        if (!driveDetails.contains(drivePath))
+            continue;
+        driveDetails[drivePath].insert("system", true);
+        mappedSystemRoot = true;
+    }
+    m_systemProtectionAvailable = systemDevices.has_value() && mappedSystemRoot;
     for (auto it = objects.cbegin(); it != objects.cend(); ++it) {
         const auto interfaces = it.value();
         const auto part = unwrappedMap(interfaces.value(QString::fromLatin1(partitionInterface)));
@@ -288,6 +401,10 @@ void Backend::startSmartTest(const QString &type) {
 }
 
 void Backend::createPartitionTable() {
+    if (!m_systemProtectionAvailable) {
+        setStatus(tr("Cannot verify the system drive; disk changes are disabled"));
+        return;
+    }
     const auto drive = selectedDrive();
     if (drive.isEmpty() || drive.value("system").toBool() || !drive.value("canPartition").toBool()) {
         setStatus(tr("System drives are protected"));
@@ -299,6 +416,10 @@ void Backend::createPartitionTable() {
 }
 
 void Backend::createPartition(const QString &filesystem, const QString &label) {
+    if (!m_systemProtectionAvailable) {
+        setStatus(tr("Cannot verify the system drive; disk changes are disabled"));
+        return;
+    }
     const auto drive = selectedDrive();
     if (drive.isEmpty() || drive.value("system").toBool() || !drive.value("canPartition").toBool()
         || !drive.value("partitionTable").toBool()) {
@@ -355,6 +476,10 @@ void Backend::createPartition(const QString &filesystem, const QString &label) {
 }
 
 void Backend::formatPartition(const QString &path, const QString &filesystem, const QString &label) {
+    if (!m_systemProtectionAvailable) {
+        setStatus(tr("Cannot verify the system drive; disk changes are disabled"));
+        return;
+    }
     const auto drive = selectedDrive();
     if (drive.isEmpty() || drive.value("system").toBool()) {
         setStatus(tr("System drives are protected"));

@@ -5,6 +5,7 @@
   "Bad sectors: %1": "Settori danneggiati: %1",
   "Connect a drive or check that UDisks is running.": "Collega un disco o verifica che UDisks sia in esecuzione.",
   "Could not read drives: %1": "Impossibile leggere i dischi: %1",
+  "Cannot verify the system drive; disk changes are disabled": "Impossibile verificare il disco di sistema; le modifiche ai dischi sono disabilitate",
   "Create a partition": "Crea una partizione",
   "Create partition…": "Crea partizione…",
   "Create partition table…": "Crea tabella delle partizioni…",
