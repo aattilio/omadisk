@@ -21,3 +21,6 @@ jobs:
 
       - name: Build Omadisk
         run: ./bin/build
+
+      - name: Test Omadisk
+        run: ctest --test-dir build --output-on-failure
